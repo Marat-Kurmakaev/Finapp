@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Customers</title>
+</head>
+<body>
+<main>
+  <nav>
+    <a href="/" aria-label="Назад к счетам">← назад</a>
+  </nav>
+
+  <h1>Клиенты</h1>
+
+  <div id="error" role="alert" style="white-space:pre-wrap;"></div>
+  <p id="status" role="status" aria-live="polite"></p>
+
+  <section aria-labelledby="createHeading">
+    <h2 id="createHeading">Создать клиента</h2>
+
+    <form id="form">
+      <div>
+        <label for="firstName">Имя</label>
+        <input id="firstName" required autocomplete="off"/>
+      </div>
+      <div>
+        <label for="lastName">Фамилия</label>
+        <input id="lastName" required autocomplete="off"/>
+      </div>
+      <div>
+        <label for="email">Email</label>
+        <input id="email" type="email" required autocomplete="off"/>
+      </div>
+      <div>
+        <label for="phone">Телефон (опционально)</label>
+        <input id="phone" autocomplete="off"/>
+      </div>
+      <div>
+        <label for="address">Адрес (опционально)</label>
+        <input id="address" autocomplete="off"/>
+      </div>
+      <button type="submit">Создать</button>
+    </form>
+  </section>
+
+  <section aria-labelledby="listHeading">
+    <h2 id="listHeading">Список</h2>
+
+    <table id="table" aria-labelledby="listHeading">
+      <caption>Клиенты</caption>
+      <thead>
+      <tr>
+        <th scope="col">ID</th>
+        <th scope="col">Имя</th>
+        <th scope="col">Фамилия</th>
+        <th scope="col">Email</th>
+        <th scope="col">Телефон</th>
+        <th scope="col">Адрес</th>
+        <th scope="col">Действия</th>
+      </tr>
+      </thead>
+      <tbody id="body"></tbody>
+    </table>
+  </section>
+</main>
+
+<script>
+const errorEl = document.getElementById('error');
+const statusEl = document.getElementById('status');
+
+function setError(text) { errorEl.textContent = text || ''; }
+function setStatus(text) { statusEl.textContent = text || ''; }
+
+function tdText(text) {
+  const td = document.createElement('td');
+  td.textContent = text ?? '';
+  return td;
+}
+
+async function load() {
+  setError('');
+  setStatus('Загрузка клиентов…');
+
+  const tbody = document.getElementById('body');
+  const table = document.getElementById('table');
+  tbody.innerHTML = '';
+  table.setAttribute('aria-busy', 'true');
+
+  const r = await fetch('/api/customers');
+  if (!r.ok) {
+    setError(await r.text());
+    setStatus('Не удалось загрузить клиентов.');
+    table.removeAttribute('aria-busy');
+    return;
+  }
+
+  const list = await r.json();
+  for (const c of list) {
+    const tr = document.createElement('tr');
+    tr.appendChild(tdText(c.id));
+    tr.appendChild(tdText(c.firstName));
+    tr.appendChild(tdText(c.lastName));
+    tr.appendChild(tdText(c.email));
+    tr.appendChild(tdText(c.phone ?? ''));
+    tr.appendChild(tdText(c.address ?? ''));
+
+    const actions = document.createElement('td');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = 'Удалить';
+    btn.onclick = async () => {
+      setError('');
+      const d = await fetch('/api/customers/' + c.id, {method:'DELETE'});
+      if (!d.ok) { setError(await d.text()); return; }
+      await load();
+    };
+    actions.appendChild(btn);
+    tr.appendChild(actions);
+
+    tbody.appendChild(tr);
+  }
+
+  setStatus(`Загружено клиентов: ${list.length}.`);
+  table.removeAttribute('aria-busy');
+}
+
+document.getElementById('form').onsubmit = async (e) => {
+  e.preventDefault();
+  setError('');
+
+  const body = {
+    firstName: document.getElementById('firstName').value,
+    lastName: document.getElementById('lastName').value,
+    email: document.getElementById('email').value,
+    phone: document.getElementById('phone').value,
+    address: document.getElementById('address').value
+  };
+
+  const r = await fetch('/api/customers', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify(body)
+  });
+
+  if (!r.ok) {
+    setError(await r.text());
+    return;
+  }
+
+  e.target.reset();
+  await load();
+};
+
+load();
+</script>
+</body>
+</html>

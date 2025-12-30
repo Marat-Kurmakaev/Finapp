@@ -1,0 +1,17 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: finapp
+
+  datasource:
+    url: ${PG_URL:jdbc:postgresql://localhost:5432/finapp_db}
+    username: ${PG_USER:postgres}
+    # Do not hardcode passwords in repo; set PG_PASS in environment variables.
+    password: ${PG_PASS:}
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false

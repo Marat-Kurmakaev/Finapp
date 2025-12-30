@@ -1,0 +1,489 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Account</title>
+</head>
+<body>
+<main>
+  <nav>
+    <a href="/" aria-label="Назад к списку счетов">← назад</a>
+  </nav>
+
+  <h1 id="title">Счёт</h1>
+
+  <div id="error" role="alert" style="white-space:pre-wrap;"></div>
+
+  <section aria-labelledby="addTxHeading">
+    <h2 id="addTxHeading">Добавить операцию</h2>
+
+    <form id="txForm">
+      <div>
+        <label for="date">Дата</label>
+        <input id="date" type="date" required />
+      </div>
+
+      <div>
+        <label for="type">Тип</label>
+        <select id="type">
+          <option>DEPOSIT</option>
+          <option>WITHDRAWAL</option>
+          <option>TRANSFER</option>
+          <option>PURCHASE</option>
+          <option>SALE</option>
+        </select>
+      </div>
+
+      <div>
+        <label for="amount">Сумма</label>
+        <input id="amount" type="number" step="0.01" inputmode="decimal" placeholder="Например 350.50" required aria-describedby="amountHelp" />
+        <div id="amountHelp">Можно вводить отрицательные значения для расхода, положительные для дохода.</div>
+      </div>
+
+      <div>
+        <label for="category">Категория</label>
+        <input id="category" required />
+      </div>
+
+      <div>
+        <label for="note">Комментарий</label>
+        <input id="note" />
+      </div>
+
+      <button type="submit">Добавить</button>
+    </form>
+  </section>
+
+  <section aria-labelledby="investmentsHeading">
+    <h2 id="investmentsHeading">Инвестиции</h2>
+
+    <form id="invForm">
+      <div>
+        <label for="invType">Тип</label>
+        <input id="invType" required placeholder="Например: ETF, Bond, Crypto" />
+      </div>
+
+      <div>
+        <label for="invAmount">Сумма инвестирования</label>
+        <input id="invAmount" type="number" step="0.01" inputmode="decimal" required />
+      </div>
+
+      <div>
+        <label for="invStart">Дата начала</label>
+        <input id="invStart" type="date" />
+      </div>
+
+      <div>
+        <label for="invCurrent">Текущая стоимость</label>
+        <input id="invCurrent" type="number" step="0.01" inputmode="decimal" placeholder="Если пусто — будет равна сумме" />
+      </div>
+
+      <div>
+        <label for="invStatus">Статус</label>
+        <select id="invStatus">
+          <option>ACTIVE</option>
+          <option>PAUSED</option>
+          <option>CLOSED</option>
+        </select>
+      </div>
+
+      <div>
+        <label for="invNote">Комментарий</label>
+        <input id="invNote" placeholder="Необязательно" />
+      </div>
+
+      <button type="submit">Добавить инвестицию</button>
+      <p>Важно: при добавлении инвестиции автоматически создаётся операция PURCHASE (расход) в категории INVESTMENT.</p>
+    </form>
+
+    <p id="invStatusLine" role="status" aria-live="polite"></p>
+
+    <table id="invTable" aria-labelledby="investmentsHeading">
+      <caption>Список инвестиций по счёту</caption>
+      <thead>
+      <tr>
+        <th scope="col">ID</th>
+        <th scope="col">Тип</th>
+        <th scope="col">Сумма</th>
+        <th scope="col">Текущая</th>
+        <th scope="col">Статус</th>
+        <th scope="col">Дата</th>
+        <th scope="col">Действия</th>
+      </tr>
+      </thead>
+      <tbody id="invBody"></tbody>
+    </table>
+  </section>
+
+  <section aria-labelledby="filterHeading">
+    <h2 id="filterHeading">Фильтр</h2>
+
+    <form id="filterForm">
+      <div>
+        <label for="from">Дата от</label>
+        <input id="from" type="date" />
+      </div>
+
+      <div>
+        <label for="to">Дата до</label>
+        <input id="to" type="date" />
+      </div>
+
+      <div>
+        <label for="catFilter">Категория</label>
+        <input id="catFilter" />
+      </div>
+
+      <div>
+        <label for="typeFilter">Тип</label>
+        <select id="typeFilter">
+          <option value="">(любой тип)</option>
+          <option>DEPOSIT</option>
+          <option>WITHDRAWAL</option>
+          <option>TRANSFER</option>
+          <option>PURCHASE</option>
+          <option>SALE</option>
+        </select>
+      </div>
+
+      <button type="submit">Применить</button>
+    </form>
+  </section>
+
+  <section aria-labelledby="txsHeading">
+    <h2 id="txsHeading">Операции</h2>
+
+    <p id="txsStatus" role="status" aria-live="polite"></p>
+
+    <table id="txsTable" aria-labelledby="txsHeading">
+      <caption>Список операций по счёту</caption>
+      <thead>
+      <tr>
+        <th scope="col">ID</th>
+        <th scope="col">Дата/время</th>
+        <th scope="col">Тип</th>
+        <th scope="col">Сумма</th>
+        <th scope="col">Категория</th>
+        <th scope="col">Комментарий</th>
+        <th scope="col">Действия</th>
+      </tr>
+      </thead>
+      <tbody id="txsBody"></tbody>
+    </table>
+  </section>
+
+  <section aria-labelledby="forecastHeading">
+    <h2 id="forecastHeading">Прогноз баланса (мат. метод)</h2>
+
+    <form id="forecastForm">
+      <div>
+        <label for="fFrom">История от</label>
+        <input id="fFrom" type="date" required />
+      </div>
+
+      <div>
+        <label for="fTo">История до</label>
+        <input id="fTo" type="date" required />
+      </div>
+
+      <div>
+        <label for="horizon">Горизонт прогноза (дней)</label>
+        <input id="horizon" type="number" min="1" max="365" value="7" required />
+      </div>
+
+      <div>
+        <label for="method">Метод</label>
+        <select id="method">
+          <option value="lr">lr (линейная регрессия)</option>
+          <option value="ma">ma (среднее изменение)</option>
+        </select>
+      </div>
+
+      <button type="submit">Посчитать</button>
+    </form>
+
+    <p id="forecastStatus" role="status" aria-live="polite"></p>
+    <ul id="forecast" aria-labelledby="forecastHeading"></ul>
+  </section>
+</main>
+
+<script>
+const id = new URLSearchParams(location.search).get('id');
+
+const errorEl = document.getElementById('error');
+function setError(text) { errorEl.textContent = text || ''; }
+
+function tdText(text) {
+  const td = document.createElement('td');
+  td.textContent = text ?? '';
+  return td;
+}
+
+async function loadAccount() {
+  const r = await fetch('/api/accounts/' + id);
+  if (!r.ok) { setError(await r.text()); return; }
+  const a = await r.json();
+  document.getElementById('title').textContent = `Счёт #${a.id}: ${a.code} — ${a.name} (${a.currency})`;
+}
+
+function buildQuery() {
+  const p = new URLSearchParams();
+  const from = document.getElementById('from').value;
+  const to = document.getElementById('to').value;
+  const cat = document.getElementById('catFilter').value;
+  const type = document.getElementById('typeFilter').value;
+  if (from) p.set('from', from);
+  if (to) p.set('to', to);
+  if (cat) p.set('category', cat);
+  if (type) p.set('type', type);
+  return p.toString();
+}
+
+async function loadTxs() {
+  setError('');
+
+  const q = buildQuery();
+  const url = q ? `/api/accounts/${id}/transactions?${q}` : `/api/accounts/${id}/transactions`;
+
+  const status = document.getElementById('txsStatus');
+  const tbody = document.getElementById('txsBody');
+  const table = document.getElementById('txsTable');
+
+  status.textContent = 'Загрузка операций…';
+  tbody.innerHTML = '';
+  table.setAttribute('aria-busy', 'true');
+
+  const r = await fetch(url);
+  if (!r.ok) {
+    setError(await r.text());
+    status.textContent = 'Не удалось загрузить операции.';
+    table.removeAttribute('aria-busy');
+    return;
+  }
+
+  const list = await r.json();
+
+  for (const t of list) {
+    const tr = document.createElement('tr');
+
+    const tsText = t.ts ? new Date(t.ts).toLocaleString('ru-RU') : '';
+
+    tr.appendChild(tdText(t.id));
+    tr.appendChild(tdText(tsText));
+    tr.appendChild(tdText(t.type));
+    tr.appendChild(tdText(t.amount));
+    tr.appendChild(tdText(t.category));
+    tr.appendChild(tdText(t.note ?? ''));
+
+    const tdActions = document.createElement('td');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = 'Удалить';
+    btn.setAttribute('aria-label', `Удалить операцию ${t.id}`);
+    btn.onclick = async () => {
+      setError('');
+      const del = await fetch('/api/transactions/' + t.id, { method: 'DELETE' });
+      if (!del.ok) { setError(await del.text()); return; }
+      loadTxs();
+    };
+    tdActions.appendChild(btn);
+    tr.appendChild(tdActions);
+
+    tbody.appendChild(tr);
+  }
+
+  status.textContent = `Загружено операций: ${list.length}.`;
+  table.removeAttribute('aria-busy');
+}
+
+async function loadInvestments() {
+  setError('');
+
+  const status = document.getElementById('invStatusLine');
+  const tbody = document.getElementById('invBody');
+  const table = document.getElementById('invTable');
+
+  status.textContent = 'Загрузка инвестиций…';
+  tbody.innerHTML = '';
+  table.setAttribute('aria-busy', 'true');
+
+  const r = await fetch(`/api/accounts/${id}/investments`);
+  if (!r.ok) {
+    setError(await r.text());
+    status.textContent = 'Не удалось загрузить инвестиции.';
+    table.removeAttribute('aria-busy');
+    return;
+  }
+
+  const list = await r.json();
+
+  for (const inv of list) {
+    const tr = document.createElement('tr');
+
+    tr.appendChild(tdText(inv.id));
+    tr.appendChild(tdText(inv.investmentType));
+    tr.appendChild(tdText(inv.investmentAmount));
+    tr.appendChild(tdText(inv.currentValue));
+    tr.appendChild(tdText(inv.status));
+    tr.appendChild(tdText(inv.startDate ?? ''));
+
+    const tdActions = document.createElement('td');
+
+    const btnUpd = document.createElement('button');
+    btnUpd.type = 'button';
+    btnUpd.textContent = 'Обновить';
+    btnUpd.onclick = async () => {
+      setError('');
+      const newVal = prompt('Новая текущая стоимость (>= 0)', String(inv.currentValue));
+      if (newVal == null) return;
+
+      const newStatus = prompt('Новый статус: ACTIVE / PAUSED / CLOSED', inv.status);
+      if (newStatus == null) return;
+
+      const body = {
+        currentValue: Number(newVal),
+        status: newStatus.trim()
+      };
+
+      const u = await fetch(`/api/investments/${inv.id}`, {
+        method: 'PUT',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify(body)
+      });
+      if (!u.ok) { setError(await u.text()); return; }
+      loadInvestments();
+    };
+
+    const space = document.createTextNode(' ');
+
+    const btnDel = document.createElement('button');
+    btnDel.type = 'button';
+    btnDel.textContent = 'Удалить';
+    btnDel.onclick = async () => {
+      setError('');
+      const del = await fetch('/api/investments/' + inv.id, { method: 'DELETE' });
+      if (!del.ok) { setError(await del.text()); return; }
+      loadInvestments();
+    };
+
+    tdActions.appendChild(btnUpd);
+    tdActions.appendChild(space);
+    tdActions.appendChild(btnDel);
+
+    tr.appendChild(tdActions);
+    tbody.appendChild(tr);
+  }
+
+  status.textContent = `Загружено инвестиций: ${list.length}.`;
+  table.removeAttribute('aria-busy');
+}
+
+function setForecastDefaults() {
+  const today = new Date();
+  const to = today.toISOString().slice(0,10);
+  const fromDate = new Date(today.getTime() - 14 * 24 * 60 * 60 * 1000);
+  const from = fromDate.toISOString().slice(0,10);
+  document.getElementById('fFrom').value = from;
+  document.getElementById('fTo').value = to;
+}
+
+document.getElementById('filterForm').onsubmit = async (e) => {
+  e.preventDefault();
+  loadTxs();
+};
+
+document.getElementById('txForm').onsubmit = async (e) => {
+  e.preventDefault();
+  setError('');
+
+  const body = {
+    date: document.getElementById('date').value,
+    type: document.getElementById('type').value,
+    amount: document.getElementById('amount').value,
+    category: document.getElementById('category').value,
+    note: document.getElementById('note').value
+  };
+
+  const r = await fetch(`/api/accounts/${id}/transactions`, {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify(body)
+  });
+
+  if (!r.ok) { setError(await r.text()); return; }
+
+  e.target.reset();
+  loadTxs();
+};
+
+document.getElementById('invForm').onsubmit = async (e) => {
+  e.preventDefault();
+  setError('');
+
+  const currentValueRaw = document.getElementById('invCurrent').value;
+
+  const body = {
+    investmentType: document.getElementById('invType').value,
+    investmentAmount: document.getElementById('invAmount').value,
+    startDate: document.getElementById('invStart').value || null,
+    status: document.getElementById('invStatus').value,
+    currentValue: currentValueRaw ? currentValueRaw : null,
+    note: document.getElementById('invNote').value
+  };
+
+  const r = await fetch(`/api/accounts/${id}/investments`, {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify(body)
+  });
+
+  if (!r.ok) { setError(await r.text()); return; }
+
+  e.target.reset();
+  document.getElementById('invStatus').value = 'ACTIVE';
+  loadInvestments();
+  loadTxs();
+};
+
+document.getElementById('forecastForm').onsubmit = async (e) => {
+  e.preventDefault();
+  setError('');
+
+  const forecastStatus = document.getElementById('forecastStatus');
+  forecastStatus.textContent = 'Расчёт прогноза…';
+
+  const from = document.getElementById('fFrom').value;
+  const to = document.getElementById('fTo').value;
+  const horizon = document.getElementById('horizon').value;
+  const method = document.getElementById('method').value;
+
+  const url = `/api/analytics/balance-forecast?accountId=${id}&from=${from}&to=${to}&horizon=${horizon}&method=${method}`;
+  const r = await fetch(url);
+
+  if (!r.ok) {
+    setError(await r.text());
+    forecastStatus.textContent = 'Не удалось построить прогноз.';
+    return;
+  }
+
+  const data = await r.json();
+  const ul = document.getElementById('forecast');
+  ul.innerHTML = '';
+
+  for (const p of data) {
+    const li = document.createElement('li');
+    li.textContent = `${p.date}: ${p.predictedBalance} (${p.method})`;
+    ul.appendChild(li);
+  }
+
+  forecastStatus.textContent = `Прогноз построен: ${data.length} точек.`;
+};
+
+loadAccount();
+loadInvestments();
+loadTxs();
+setForecastDefaults();
+</script>
+</body>
+</html>

@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Portfolio</title>
+</head>
+<body>
+<main>
+  <nav>
+    <a href="/" aria-label="Назад к списку">← назад</a>
+  </nav>
+
+  <h1 id="title">Портфель</h1>
+
+  <div id="error" role="alert" style="white-space:pre-wrap;"></div>
+  <p id="status" role="status" aria-live="polite"></p>
+
+  <section aria-labelledby="infoHeading">
+    <h2 id="infoHeading">Сводка</h2>
+    <dl>
+      <dt>Текущая стоимость</dt>
+      <dd id="totalValue">—</dd>
+
+      <dt>Изменение за месяц (оценка)</dt>
+      <dd id="monthDelta">—</dd>
+
+      <dt>Обновлено</dt>
+      <dd id="lastUpdated">—</dd>
+    </dl>
+  </section>
+
+  <hr/>
+
+  <section aria-labelledby="addStockHeading">
+    <h2 id="addStockHeading">Добавить акцию (Stock)</h2>
+
+    <form id="stockForm">
+      <div>
+        <label for="sym">Тикер</label>
+        <input id="sym" required placeholder="AAPL" autocomplete="off" />
+      </div>
+
+      <div>
+        <label for="company">Компания</label>
+        <input id="company" required placeholder="Apple Inc." autocomplete="off" />
+      </div>
+
+      <div>
+        <label for="price">Рыночная цена</label>
+        <input id="price" type="number" step="0.01" inputmode="decimal" required />
+      </div>
+
+      <div>
+        <label for="qty">Количество</label>
+        <input id="qty" type="number" min="0" step="1" required />
+      </div>
+
+      <div>
+        <label for="prev">Цена месяц назад (опционально)</label>
+        <input id="prev" type="number" step="0.01" inputmode="decimal" />
+      </div>
+
+      <button type="submit">Добавить</button>
+    </form>
+  </section>
+
+  <hr/>
+
+  <section aria-labelledby="stocksHeading">
+    <h2 id="stocksHeading">Акции</h2>
+
+    <table id="stocksTable" aria-labelledby="stocksHeading">
+      <caption>Список акций в портфеле</caption>
+      <thead>
+      <tr>
+        <th scope="col">ID</th>
+        <th scope="col">Тикер</th>
+        <th scope="col">Компания</th>
+        <th scope="col">Цена</th>
+        <th scope="col">Кол-во</th>
+        <th scope="col">Цена месяц назад</th>
+        <th scope="col">Действия</th>
+      </tr>
+      </thead>
+      <tbody id="stocksBody"></tbody>
+    </table>
+  </section>
+</main>
+
+<script>
+const id = new URLSearchParams(location.search).get('id');
+
+const errorEl = document.getElementById('error');
+const statusEl = document.getElementById('status');
+
+function setError(text) { errorEl.textContent = text || ''; }
+function setStatus(text) { statusEl.textContent = text || ''; }
+
+function tdText(text) {
+  const td = document.createElement('td');
+  td.textContent = text ?? '';
+  return td;
+}
+
+function fmtMoney(v) {
+  if (v === null || v === undefined) return '0.00';
+  try { return Number(v).toFixed(2); } catch { return String(v); }
+}
+
+function fmtDate(v) {
+  if (!v) return '';
+  try { return new Date(v).toLocaleString(); } catch { return String(v); }
+}
+
+async function loadPortfolio() {
+  setError('');
+  if (!id) {
+    setError('Не указан id портфеля.');
+    return;
+  }
+
+  setStatus('Загрузка портфеля…');
+  const r = await fetch('/api/portfolios/' + encodeURIComponent(id));
+  if (!r.ok) {
+    setError(await r.text());
+    setStatus('Не удалось загрузить портфель.');
+    return;
+  }
+
+  const p = await r.json();
+
+  document.getElementById('title').textContent = `Портфель #${p.id}`;
+  document.getElementById('totalValue').textContent = fmtMoney(p.totalValue);
+  document.getElementById('monthDelta').textContent = fmtMoney(p.monthDelta);
+  document.getElementById('lastUpdated').textContent = fmtDate(p.lastUpdated);
+
+  const tbody = document.getElementById('stocksBody');
+  const table = document.getElementById('stocksTable');
+  tbody.innerHTML = '';
+  table.setAttribute('aria-busy', 'true');
+
+  for (const s of (p.stocks || [])) {
+    const tr = document.createElement('tr');
+
+    tr.appendChild(tdText(s.id));
+    tr.appendChild(tdText(s.stockSymbol));
+    tr.appendChild(tdText(s.companyName));
+    tr.appendChild(tdText(fmtMoney(s.marketPrice)));
+    tr.appendChild(tdText(s.quantity));
+    tr.appendChild(tdText(s.previousMonthPrice == null ? '' : fmtMoney(s.previousMonthPrice)));
+
+    const tdActions = document.createElement('td');
+
+    const btnEdit = document.createElement('button');
+    btnEdit.type = 'button';
+    btnEdit.textContent = 'Изменить';
+    btnEdit.onclick = async () => {
+      setError('');
+
+      const newPrice = prompt('Новая цена (оставьте пустым, чтобы не менять):', s.marketPrice);
+      if (newPrice === null) return;
+
+      const newQty = prompt('Новое количество (оставьте пустым, чтобы не менять):', s.quantity);
+      if (newQty === null) return;
+
+      const newPrev = prompt('Цена месяц назад (оставьте пустым, чтобы не менять):', s.previousMonthPrice ?? '');
+      if (newPrev === null) return;
+
+      const body = {};
+      if (String(newPrice).trim() !== '') body.marketPrice = Number(newPrice);
+      if (String(newQty).trim() !== '') body.quantity = Number(newQty);
+      if (String(newPrev).trim() !== '') body.previousMonthPrice = Number(newPrev);
+
+      const up = await fetch('/api/stocks/' + encodeURIComponent(s.id), {
+        method: 'PUT',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify(body)
+      });
+
+      if (!up.ok) {
+        setError(await up.text());
+        return;
+      }
+
+      await loadPortfolio();
+    };
+
+    const space = document.createTextNode(' ');
+
+    const btnDel = document.createElement('button');
+    btnDel.type = 'button';
+    btnDel.textContent = 'Удалить';
+    btnDel.onclick = async () => {
+      setError('');
+      if (!confirm('Удалить акцию?')) return;
+
+      const del = await fetch('/api/stocks/' + encodeURIComponent(s.id), { method: 'DELETE' });
+      if (!del.ok) {
+        setError(await del.text());
+        return;
+      }
+
+      await loadPortfolio();
+    };
+
+    tdActions.appendChild(btnEdit);
+    tdActions.appendChild(space);
+    tdActions.appendChild(btnDel);
+
+    tr.appendChild(tdActions);
+    tbody.appendChild(tr);
+  }
+
+  table.removeAttribute('aria-busy');
+  setStatus(`Акций: ${(p.stocks || []).length}.`);
+}
+
+document.getElementById('stockForm').onsubmit = async (e) => {
+  e.preventDefault();
+  setError('');
+
+  if (!id) {
+    setError('Не указан id портфеля.');
+    return;
+  }
+
+  const body = {
+    stockSymbol: document.getElementById('sym').value,
+    companyName: document.getElementById('company').value,
+    marketPrice: Number(document.getElementById('price').value),
+    quantity: Number(document.getElementById('qty').value)
+  };
+
+  const prevRaw = document.getElementById('prev').value;
+  if (prevRaw && prevRaw.trim() !== '') {
+    body.previousMonthPrice = Number(prevRaw);
+  }
+
+  const r = await fetch('/api/portfolios/' + encodeURIComponent(id) + '/stocks', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify(body)
+  });
+
+  if (!r.ok) {
+    setError(await r.text());
+    return;
+  }
+
+  e.target.reset();
+  await loadPortfolio();
+};
+
+(async () => {
+  await loadPortfolio();
+})();
+</script>
+</body>
+</html>

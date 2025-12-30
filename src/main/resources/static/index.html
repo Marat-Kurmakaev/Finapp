@@ -1,0 +1,429 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>FinApp</title>
+</head>
+<body>
+<main>
+  <h1>FinApp</h1>
+
+  <div id="error" role="alert" style="white-space:pre-wrap;"></div>
+  <p id="status" role="status" aria-live="polite"></p>
+
+  <section aria-labelledby="customersHeading">
+    <h2 id="customersHeading">Пользователь</h2>
+
+    <div>
+      <label for="customerSelect">Текущий пользователь</label>
+      <select id="customerSelect" aria-describedby="customerHelp"></select>
+      <button id="reloadCustomers" type="button">Обновить</button>
+      <div id="customerHelp">Счета и портфели создаются и отображаются для выбранного пользователя.</div>
+    </div>
+
+    <h3 id="createCustomerHeading">Создать пользователя</h3>
+    <form id="customerForm">
+      <div>
+        <label for="cFirst">Имя</label>
+        <input id="cFirst" required autocomplete="off"/>
+      </div>
+      <div>
+        <label for="cLast">Фамилия</label>
+        <input id="cLast" required autocomplete="off"/>
+      </div>
+      <div>
+        <label for="cEmail">Email</label>
+        <input id="cEmail" type="email" required autocomplete="off"/>
+      </div>
+      <div>
+        <label for="cPhone">Телефон</label>
+        <input id="cPhone" autocomplete="off"/>
+      </div>
+      <div>
+        <label for="cAddr">Адрес</label>
+        <input id="cAddr" autocomplete="off"/>
+      </div>
+      <button type="submit">Создать пользователя</button>
+    </form>
+  </section>
+
+  <hr/>
+
+  <section aria-labelledby="accountsHeading">
+    <h2 id="accountsHeading">Счета</h2>
+
+    <section aria-labelledby="createHeading">
+      <h3 id="createHeading">Создать счёт</h3>
+
+      <form id="accForm">
+        <div>
+          <label for="code">Код</label>
+          <input id="code" name="code" required autocomplete="off" aria-describedby="codeHelp"/>
+          <div id="codeHelp">Например: CASH, CARD (2–16 символов: буквы/цифры/_)</div>
+        </div>
+
+        <div>
+          <label for="name">Название</label>
+          <input id="name" name="name" required autocomplete="off"/>
+        </div>
+
+        <div>
+          <label for="cur">Валюта</label>
+          <input id="cur" name="currency" value="RUB" required maxlength="3" autocomplete="off" aria-describedby="curHelp"/>
+          <div id="curHelp">Три буквы, например: RUB, USD</div>
+        </div>
+
+        <button type="submit">Создать</button>
+      </form>
+    </section>
+
+    <table id="accountsTable" aria-labelledby="accountsHeading">
+      <caption>Список счетов выбранного пользователя</caption>
+      <thead>
+      <tr>
+        <th scope="col">ID</th>
+        <th scope="col">Код</th>
+        <th scope="col">Название</th>
+        <th scope="col">Валюта</th>
+        <th scope="col">Статус</th>
+        <th scope="col">Действия</th>
+      </tr>
+      </thead>
+      <tbody id="accountsBody"></tbody>
+    </table>
+  </section>
+
+  <hr/>
+
+  <section aria-labelledby="portfoliosHeading">
+    <h2 id="portfoliosHeading">Портфели</h2>
+
+    <div>
+      <button id="btnCreatePortfolio" type="button">Создать портфель</button>
+      <div id="portfoliosHelp">Портфель принадлежит выбранному пользователю. Внутри портфеля — акции (Stock).</div>
+    </div>
+
+    <table id="portfoliosTable" aria-labelledby="portfoliosHeading">
+      <caption>Список портфелей выбранного пользователя</caption>
+      <thead>
+      <tr>
+        <th scope="col">ID</th>
+        <th scope="col">Общая стоимость</th>
+        <th scope="col">Изменение за месяц</th>
+        <th scope="col">Акций</th>
+        <th scope="col">Обновлён</th>
+        <th scope="col">Действия</th>
+      </tr>
+      </thead>
+      <tbody id="portfoliosBody"></tbody>
+    </table>
+  </section>
+
+  <hr/>
+
+  <section aria-labelledby="analyticsHeading">
+    <h2 id="analyticsHeading">Аналитика</h2>
+    <button id="btnBalances" type="button" aria-describedby="balancesHelp">Показать балансы</button>
+    <div id="balancesHelp">Выводится JSON с балансами по всем счетам.</div>
+    <pre id="out" aria-labelledby="analyticsHeading"></pre>
+  </section>
+</main>
+
+<script>
+const errorEl = document.getElementById('error');
+const statusEl = document.getElementById('status');
+const customerSelect = document.getElementById('customerSelect');
+
+function setError(text) { errorEl.textContent = text || ''; }
+function setStatus(text) { statusEl.textContent = text || ''; }
+
+function tdText(text) {
+  const td = document.createElement('td');
+  td.textContent = text ?? '';
+  return td;
+}
+
+function selectedCustomerId() {
+  const v = customerSelect.value;
+  return v ? Number(v) : null;
+}
+
+async function loadCustomers(selectId) {
+  setError('');
+  setStatus('Загрузка пользователей…');
+
+  const r = await fetch('/api/customers');
+  if (!r.ok) {
+    setError(await r.text());
+    setStatus('Не удалось загрузить пользователей.');
+    return;
+  }
+
+  const list = await r.json();
+  customerSelect.innerHTML = '';
+
+  for (const c of list) {
+    const opt = document.createElement('option');
+    opt.value = c.id;
+    opt.textContent = `${c.firstName} ${c.lastName} (${c.email})`;
+    customerSelect.appendChild(opt);
+  }
+
+  if (list.length === 0) {
+    const opt = document.createElement('option');
+    opt.value = '';
+    opt.textContent = '(нет пользователей — создайте первого)';
+    customerSelect.appendChild(opt);
+    customerSelect.value = '';
+  } else if (selectId != null) {
+    customerSelect.value = String(selectId);
+  }
+
+  setStatus(`Пользователей: ${list.length}.`);
+}
+
+async function loadAccounts() {
+  setError('');
+  const cid = selectedCustomerId();
+
+  const table = document.getElementById('accountsTable');
+  const tbody = document.getElementById('accountsBody');
+
+  table.setAttribute('aria-busy', 'true');
+  tbody.innerHTML = '';
+
+  if (!cid) {
+    setStatus('Выберите пользователя, чтобы загрузить счета и портфели.');
+    table.removeAttribute('aria-busy');
+    return;
+  }
+
+  setStatus('Загрузка счетов…');
+  const r = await fetch(`/api/customers/${cid}/accounts`);
+  if (!r.ok) {
+    setError(await r.text());
+    setStatus('Не удалось загрузить счета.');
+    table.removeAttribute('aria-busy');
+    return;
+  }
+
+  const data = await r.json();
+
+  for (const a of data) {
+    const tr = document.createElement('tr');
+
+    tr.appendChild(tdText(a.id));
+    tr.appendChild(tdText(a.code));
+    tr.appendChild(tdText(a.name));
+    tr.appendChild(tdText(a.currency));
+    tr.appendChild(tdText(a.status));
+
+    const tdActions = document.createElement('td');
+
+    const link = document.createElement('a');
+    link.href = `/account.html?id=${encodeURIComponent(a.id)}`;
+    link.textContent = 'Открыть';
+
+    const space = document.createTextNode(' ');
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = 'Удалить';
+    btn.setAttribute('aria-label', `Удалить счёт ${a.code} (ID ${a.id})`);
+    btn.onclick = async () => {
+      setError('');
+      const del = await fetch('/api/accounts/' + a.id, { method: 'DELETE' });
+      if (!del.ok) { setError(await del.text()); return; }
+      loadAccounts();
+    };
+
+    tdActions.appendChild(link);
+    tdActions.appendChild(space);
+    tdActions.appendChild(btn);
+
+    tr.appendChild(tdActions);
+    tbody.appendChild(tr);
+  }
+
+  setStatus(`Загружено счетов: ${data.length}.`);
+  table.removeAttribute('aria-busy');
+}
+
+async function loadPortfolios() {
+  setError('');
+  const cid = selectedCustomerId();
+
+  const table = document.getElementById('portfoliosTable');
+  const tbody = document.getElementById('portfoliosBody');
+
+  table.setAttribute('aria-busy', 'true');
+  tbody.innerHTML = '';
+
+  if (!cid) {
+    table.removeAttribute('aria-busy');
+    return;
+  }
+
+  const r = await fetch(`/api/customers/${cid}/portfolios`);
+  if (!r.ok) {
+    setError(await r.text());
+    table.removeAttribute('aria-busy');
+    return;
+  }
+
+  const data = await r.json();
+
+  for (const p of data) {
+    const tr = document.createElement('tr');
+
+    tr.appendChild(tdText(p.id));
+    tr.appendChild(tdText(p.totalValue));
+    tr.appendChild(tdText(p.monthDelta));
+    tr.appendChild(tdText(p.stocksCount));
+    tr.appendChild(tdText(p.lastUpdated));
+
+    const tdActions = document.createElement('td');
+
+    const link = document.createElement('a');
+    link.href = `/portfolio.html?id=${encodeURIComponent(p.id)}`;
+    link.textContent = 'Открыть';
+
+    const space = document.createTextNode(' ');
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = 'Удалить';
+    btn.setAttribute('aria-label', `Удалить портфель ID ${p.id}`);
+    btn.onclick = async () => {
+      setError('');
+      const del = await fetch('/api/portfolios/' + p.id, { method: 'DELETE' });
+      if (!del.ok) { setError(await del.text()); return; }
+      loadPortfolios();
+    };
+
+    tdActions.appendChild(link);
+    tdActions.appendChild(space);
+    tdActions.appendChild(btn);
+
+    tr.appendChild(tdActions);
+    tbody.appendChild(tr);
+  }
+
+  table.removeAttribute('aria-busy');
+}
+
+document.getElementById('reloadCustomers').onclick = async () => {
+  await loadCustomers(selectedCustomerId());
+  await loadAccounts();
+  await loadPortfolios();
+};
+
+customerSelect.onchange = async () => {
+  await loadAccounts();
+  await loadPortfolios();
+};
+
+document.getElementById('customerForm').onsubmit = async (e) => {
+  e.preventDefault();
+  setError('');
+
+  const body = {
+    firstName: document.getElementById('cFirst').value,
+    lastName: document.getElementById('cLast').value,
+    email: document.getElementById('cEmail').value,
+    phone: document.getElementById('cPhone').value,
+    address: document.getElementById('cAddr').value
+  };
+
+  const r = await fetch('/api/customers', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify(body)
+  });
+
+  if (!r.ok) {
+    setError(await r.text());
+    return;
+  }
+
+  const created = await r.json();
+  e.target.reset();
+  await loadCustomers(created.id);
+  await loadAccounts();
+  await loadPortfolios();
+};
+
+document.getElementById('accForm').onsubmit = async (e) => {
+  e.preventDefault();
+  setError('');
+
+  const cid = selectedCustomerId();
+  if (!cid) {
+    setError('Выберите пользователя, чтобы создать счёт.');
+    return;
+  }
+
+  const body = {
+    code: document.getElementById('code').value,
+    name: document.getElementById('name').value,
+    currency: document.getElementById('cur').value
+  };
+
+  const r = await fetch(`/api/customers/${cid}/accounts`, {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify(body)
+  });
+
+  if (!r.ok) {
+    setError(await r.text());
+    return;
+  }
+
+  e.target.reset();
+  document.getElementById('cur').value = 'RUB';
+  loadAccounts();
+};
+
+document.getElementById('btnCreatePortfolio').onclick = async () => {
+  setError('');
+  const cid = selectedCustomerId();
+  if (!cid) {
+    setError('Выберите пользователя, чтобы создать портфель.');
+    return;
+  }
+
+  const r = await fetch(`/api/customers/${cid}/portfolios`, { method: 'POST' });
+  if (!r.ok) {
+    setError(await r.text());
+    return;
+  }
+
+  await loadPortfolios();
+};
+
+document.getElementById('btnBalances').onclick = async () => {
+  setError('');
+  setStatus('Загрузка балансов…');
+
+  const r = await fetch('/api/analytics/balances');
+  if (!r.ok) {
+    setError(await r.text());
+    setStatus('Не удалось загрузить балансы.');
+    return;
+  }
+
+  const data = await r.json();
+  document.getElementById('out').textContent = JSON.stringify(data, null, 2);
+  setStatus('Балансы загружены.');
+};
+
+(async () => {
+  await loadCustomers(null);
+  await loadAccounts();
+  await loadPortfolios();
+})();
+</script>
+</body>
+</html>
